@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Enhanced CGPA Calculator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(to right, #d9afd9, #97d9e1);
+      margin: 0;
+      padding: 0;
+      transition: 0.3s;
+    }
+
+    .dark-mode {
+      background: #1e1e1e;
+      color: #fff;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 30px auto;
+      padding: 30px;
+      background: #fff;
+      border-radius: 15px;
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .dark-mode .container {
+      background: #2a2a2a;
+    }
+
+    h1, h2, h3 {
+      text-align: center;
+    }
+
+    input, select {
+      padding: 10px;
+      margin: 5px;
+      border-radius: 8px;
+      border: 1px solid #999;
+    }
+
+    button {
+      margin: 10px 5px;
+      padding: 10px 15px;
+      background: #5a88e5;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #3f6bd8;
+    }
+
+    .subject {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+
+    .switch {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div class="switch">
+    <button onclick="toggleTheme()">🌗 Toggle Theme</button>
+  </div>
+
+  <div class="container">
+    <h1>📘 CGPA Calculator with Enhancements</h1>
+
+    <div id="subjects"></div>
+
+    <div style="text-align: center;">
+      <button onclick="addSubject()">➕ Add Subject</button>
+      <button onclick="calculateCGPA()">✅ Calculate</button>
+      <button onclick="resetForm()">🔁 Reset</button>
+    </div>
+
+    <h2 id="cgpaResult"></h2>
+    <h3 id="percentageResult"></h3>
+
+    <canvas id="cgpaChart" width="400" height="200"></canvas>
+  </div>
+
+  <script>
+    let subjectCount = 0;
+    let chartInstance = null;
+
+    window.onload = () => {
+      const savedTheme = localStorage.getItem("theme");
+      if (savedTheme === "dark") document.body.classList.add("dark-mode");
+
+      const saved = localStorage.getItem("cgpaSubjects");
+      if (saved) {
+        const data = JSON.parse(saved);
+        data.forEach(sub => addSubject(sub.course, sub.credits, sub.grade));
+      } else {
+        addSubject();
+      }
+    };
+
+    function toggleTheme() {
+      document.body.classList.toggle("dark-mode");
+      localStorage.setItem("theme", document.body.classList.contains("dark-mode") ? "dark" : "light");
+    }
+
+    function addSubject(course = '', credits = '', grade = '') {
+      subjectCount++;
+      const subjectsDiv = document.getElementById("subjects");
+      const div = document.createElement("div");
+      div.className = "subject";
+      div.id = `subject-${subjectCount}`;
+      div.innerHTML = `
+        <input type="text" id="course-${subjectCount}" placeholder="Course Name" value="${course}" required>
+        <input type="number" id="credits-${subjectCount}" placeholder="Credits" value="${credits}" min="1" max="10">
+        <select id="grade-${subjectCount}">
+          <option value="10" ${grade==10?'selected':''}>O</option>
+          <option value="9" ${grade==9?'selected':''}>A+</option>
+          <option value="8" ${grade==8?'selected':''}>A</option>
+          <option value="7" ${grade==7?'selected':''}>B+</option>
+          <option value="6" ${grade==6?'selected':''}>B</option>
+          <option value="5" ${grade==5?'selected':''}>C</option>
+          <option value="0" ${grade==0?'selected':''}>RA</option>
+        </select>
+        <button onclick="removeSubject('${div.id}')">❌</button>
+      `;
+      subjectsDiv.appendChild(div);
+      saveToLocalStorage();
+    }
+
+    function removeSubject(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+      saveToLocalStorage();
+    }
+
+    function calculateCGPA() {
+      let totalCredits = 0, totalPoints = 0;
+      const data = [];
+
+      for (let i = 1; i <= subjectCount; i++) {
+        const course = document.getElementById(`course-${i}`);
+        const credits = document.getElementById(`credits-${i}`);
+        const grade = document.getElementById(`grade-${i}`);
+
+        if (course && credits && grade) {
+          const courseName = course.value || `Subject ${i}`;
+          const creditVal = parseFloat(credits.value);
+          const gradeVal = parseFloat(grade.value);
+
+          if (!isNaN(creditVal) && !isNaN(gradeVal)) {
+            totalCredits += creditVal;
+            totalPoints += creditVal * gradeVal;
+            data.push({ course: courseName, credits: creditVal, grade: gradeVal });
+          }
+        }
+      }
+
+      if (totalCredits === 0) {
+        document.getElementById("cgpaResult").innerText = "⚠️ Enter valid data.";
+        return;
+      }
+
+      const cgpa = (totalPoints / totalCredits).toFixed(2);
+      const percentage = (cgpa * 9.5).toFixed(2);
+
+      document.getElementById("cgpaResult").innerText = `🎯 CGPA: ${cgpa}`;
+      document.getElementById("percentageResult").innerText = `📈 Percentage: ${percentage}%`;
+
+      renderChart(data);
+      saveToLocalStorage(data);
+    }
+
+    function renderChart(data) {
+      const ctx = document.getElementById("cgpaChart").getContext("2d");
+      const labels = data.map(d => d.course);
+      const values = data.map(d => d.grade);
+
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: "Grades",
+            data: values,
+            backgroundColor: '#5a88e5'
+          }]
+        }
+      });
+    }
+
+    function resetForm() {
+      document.getElementById("subjects").innerHTML = '';
+      document.getElementById("cgpaResult").innerText = '';
+      document.getElementById("percentageResult").innerText = '';
+      document.getElementById("cgpaChart").getContext("2d").clearRect(0, 0, 400, 200);
+      localStorage.removeItem("cgpaSubjects");
+      subjectCount = 0;
+      if (chartInstance) chartInstance.destroy();
+      addSubject();
+    }
+
+    function saveToLocalStorage(data = null) {
+      const saveData = [];
+      for (let i = 1; i <= subjectCount; i++) {
+        const course = document.getElementById(`course-${i}`);
+        const credits = document.getElementById(`credits-${i}`);
+        const grade = document.getElementById(`grade-${i}`);
+        if (course && credits && grade) {
+          saveData.push({
+            course: course.value,
+            credits: credits.value,
+            grade: grade.value
+          });
+        }
+      }
+      localStorage.setItem("cgpaSubjects", JSON.stringify(saveData));
+    }
+  </script>
+</body>
+</html>
